@@ -1,0 +1,282 @@
+/* ================================================
+   TreeCount.module.css — Dark Theme
+   ================================================ */
+
+.panel {
+  max-width: 960px;
+}
+
+/* ── Header ── */
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-8);
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.headerIcon {
+  width: 52px;
+  height: 52px;
+  background: rgba(34, 197, 94, 0.10);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-canopy);
+  box-shadow: 0 0 16px rgba(34, 197, 94, 0.15);
+  flex-shrink: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  color: var(--color-text-primary);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.subtitle {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  margin-top: 4px;
+  font-family: var(--font-mono);
+}
+
+/* ── Body ── */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.uploadSection { width: 100%; }
+
+/* ── Empty State ── */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-16) var(--space-8);
+  background: var(--color-bg-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-2xl);
+  text-align: center;
+}
+
+.emptyIcon { color: var(--color-text-muted); opacity: 0.4; }
+
+.emptyTitle {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.emptySub {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  max-width: 380px;
+}
+
+/* ── Error State ── */
+.errorState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-2xl);
+  text-align: center;
+}
+
+.errorIcon { color: var(--color-error); }
+.errorTitle { font-size: var(--text-sm); color: var(--color-error); max-width: 400px; line-height: 1.5; }
+
+.retryBtn {
+  background: var(--color-error);
+  color: white;
+  border: none;
+  padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  min-height: 36px;
+}
+.retryBtn:hover { opacity: 0.85; transform: translateY(-1px); }
+
+/* ── Loader Wrap ── */
+.loaderWrap {
+  position: relative;
+  min-height: 240px;
+}
+
+/* ── Results ── */
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* Result Cards */
+.resultCards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  .resultCards { grid-template-columns: 1fr; }
+}
+
+.resultCard {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  animation: cardSlideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: var(--card-delay, 0ms);
+  position: relative;
+  overflow: hidden;
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.resultCard::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-canopy), transparent);
+  opacity: 0.5;
+}
+
+.resultCard:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--glow-subtle);
+}
+
+@keyframes cardSlideUp {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.resultCardLabel {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.resultNum {
+  font-family: var(--font-mono);
+  font-size: var(--text-4xl);
+  font-weight: 600;
+  color: var(--color-canopy);
+  line-height: 1.1;
+  margin-top: var(--space-1);
+  text-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
+}
+
+.resultUnit {
+  font-size: var(--text-2xl);
+  color: var(--color-leaf);
+}
+
+.resultSub {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  margin-top: var(--space-1);
+}
+
+/* No Trees State */
+.noTreesState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-10);
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  text-align: center;
+}
+
+/* Canvas Section */
+.canvasSection {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  overflow: hidden;
+  animation: cardSlideUp 0.35s ease-out 0.25s both;
+}
+
+.canvasHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-overlay);
+}
+
+.canvasTitle {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  letter-spacing: 0.01em;
+}
+
+.toggleBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: rgba(34, 197, 94, 0.05);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  min-height: 32px;
+}
+.toggleBtn:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-canopy);
+  background: rgba(34, 197, 94, 0.10);
+}
+
+.canvasWrap {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+  background: #000;
+}
+
+.resultImg {
+  width: 100%;
+  display: block;
+  max-height: 520px;
+  object-fit: contain;
+  background: #000;
+}
+
+.overlayCanvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
