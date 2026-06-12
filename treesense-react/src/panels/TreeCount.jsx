@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 // tf is loaded globally via <script src="tf.min.js"> in index.html
-// Accessed inside functions (not at module scope) to avoid timing issues.
 import styles from './TreeCount.module.css'
 import UploadZone from '../components/UploadZone'
 import InferenceLoader from '../components/InferenceLoader'
@@ -9,10 +8,11 @@ import { EyeIcon, EyeOffIcon, TreeIcon, AlertIcon } from '../components/Icons'
 // ── Constants ────────────────────────────────────────────
 const CONFIDENCE_THRESHOLD = 0.35
 const DRAW_THRESHOLD = 0.55
-// Local TF.js web model — served from public/web_model/ by Vite
 const MODEL_URL = '/web_model/model.json'
 const LEAF_COLOR = 'rgba(74, 222, 128, 0.92)'
 const INPUT_SIZE = 640
+const NMS_IOU_THRESHOLD = 0.7
+const NMS_MAX_BOXES = 500
 
 // ── Count animation hook ─────────────────────────────────
 function useCountUp(target, duration = 800) {
@@ -38,6 +38,11 @@ export default function TreeCount() {
   const [boxes, setBoxes] = useState(null)
   const [showBoxes, setShowBoxes] = useState(true)
   const [error, setError] = useState(null)
+
+  // ── OPTIMIZATION 1: Store model in ref (stable, no re-renders) ──
+  const modelRef = useRef(null)
+  const [modelReady, setModelReady] = useState(false)
+
   const canvasRef = useRef(null)
   const imgRef = useRef(null)
 
@@ -47,41 +52,67 @@ export default function TreeCount() {
     : '—'
   const highConf = boxes?.filter(b => b[4] >= DRAW_THRESHOLD).length ?? 0
 
+  // ── OPTIMIZATION 1 + 2: Load model once on mount & warm up ──────
+  useEffect(() => {
+    async function initModel() {
+      try {
+        const tf = window.tf
+        if (!tf) return
+
+        setStage(0) // "Loading model…"
+        const model = await tf.loadGraphModel(MODEL_URL)
+        modelRef.current = model
+
+        // OPTIMIZATION 2: Warm-up — forces GPU shader compilation
+        // so the first real prediction is instant
+        const dummy = tf.zeros([1, INPUT_SIZE, INPUT_SIZE, 3])
+        const warmupOut = model.predict(dummy)
+        warmupOut.dispose()
+        dummy.dispose()
+
+        setModelReady(true)
+        console.log('[TreeSense] Model loaded & warmed up ✓')
+      } catch (e) {
+        console.error('[TreeSense] Model init failed:', e)
+        setError('Model failed to load. Ensure the web_model files are in public/web_model/.')
+      }
+    }
+    initModel()
+  }, []) // runs exactly once on mount
+
   // ── Run inference ────────────────────────────────────────
   const handleFile = useCallback(async (f) => {
     setFile(f)
     setBoxes(null)
     setError(null)
     setInferring(true)
-    setStage(0)
 
     try {
       const tf = window.tf
       if (!tf) throw new Error('TensorFlow.js not loaded — check internet connection')
-      // Stage 0: load model (tf is statically imported at top)
-      setStage(0)
-      const model = await tf.loadGraphModel(MODEL_URL)
+      if (!modelRef.current) throw new Error('Model not ready yet — please wait a moment and try again')
 
       // Stage 1: preprocess
       setStage(1)
       const { tensor, iw, ih } = await preprocessImage(f, INPUT_SIZE)
 
-      // Stage 2: detect
+      // Stage 2: detect (model already loaded — this is now fast!)
       setStage(2)
-      const rawOutput = model.predict(tensor)
-      const outputShape = rawOutput.shape   // log actual shape for debugging
+      const rawOutput = modelRef.current.predict(tensor)
+      const outputShape = rawOutput.shape
       console.log('[TreeSense] model output shape:', outputShape)
-      const data = await rawOutput.data()
+
+      // Stage 3: post-process with built-in NMS
+      setStage(3)
+      const detections = await processOutput(tf, rawOutput, outputShape, iw, ih)
+
       rawOutput.dispose()
       tensor.dispose()
 
-      // Stage 3: post-process
-      setStage(3)
-      const detections = processOutput(data, outputShape, iw, ih)
       setBoxes(detections)
     } catch (e) {
       console.error(e)
-      setError('Model failed to load or run. Ensure the web_model files are in public/web_model/.')
+      setError(e.message || 'Model failed to run. Please try again.')
     } finally {
       setInferring(false)
     }
@@ -122,7 +153,19 @@ export default function TreeCount() {
         <div className={styles.headerIcon}><TreeIcon size={24} /></div>
         <div>
           <h1 className={styles.title}>Tree Count</h1>
-          <p className={styles.subtitle}>YOLOv8 aerial canopy detection · local TF.js model</p>
+          <p className={styles.subtitle}>
+            YOLOv8 aerial canopy detection · local TF.js model
+            {!modelReady && !error && (
+              <span style={{ color: 'var(--color-canopy)', marginLeft: 8, fontSize: '0.75em' }}>
+                ⏳ Warming up model…
+              </span>
+            )}
+            {modelReady && (
+              <span style={{ color: 'var(--color-canopy)', marginLeft: 8, fontSize: '0.75em' }}>
+                ✓ Model ready
+              </span>
+            )}
+          </p>
         </div>
       </div>
 
@@ -230,6 +273,7 @@ export default function TreeCount() {
 
 // ── Inference helpers ─────────────────────────────────────
 
+// OPTIMIZATION 4: All intermediate tensors wrapped in tf.tidy → zero memory leaks
 async function preprocessImage(file, size) {
   const tf = window.tf
   return new Promise((resolve) => {
@@ -237,14 +281,11 @@ async function preprocessImage(file, size) {
     img.onload = () => {
       const iw = img.naturalWidth
       const ih = img.naturalHeight
-      // Draw image on 640×640 canvas
       const canvas = document.createElement('canvas')
       canvas.width = size; canvas.height = size
       canvas.getContext('2d').drawImage(img, 0, 0, size, size)
 
-      // TF.js model expects NHWC: [1, 640, 640, 3]
-      // tf.browser.fromPixels returns [H,W,C] already — just add batch dim.
-      // Do NOT transpose to CHW (that's for ONNX/PyTorch models only).
+      // tf.tidy disposes every intermediate tensor automatically
       const tensor = tf.tidy(() => {
         const imageTensor = tf.browser.fromPixels(canvas)            // [640,640,3]
         const normalised = imageTensor.toFloat().div(tf.scalar(255)) // [640,640,3], 0–1
@@ -258,76 +299,78 @@ async function preprocessImage(file, size) {
 }
 
 /**
- * Process raw output from TF.js YOLOv8 graph model.
- *
- * The TF.js converted model can produce two possible shapes:
- *   [1, 5, 8400]  — channels-first  → data[ch * 8400 + box]
- *   [1, 8400, 5]  — rows-first      → data[box * 5 + ch]
- *
- * We detect which layout by inspecting outputShape and read accordingly.
- * Channels: [cx, cy, w, h, conf]  — all in model-input pixel space (0–640).
+ * OPTIMIZATION 3: Uses tf.image.nonMaxSuppressionAsync() instead of
+ * manual JavaScript IoU loop — runs on GPU/WASM, far faster for dense scenes.
  */
-function processOutput(data, outputShape, iw, ih) {
-  // Determine layout from shape
-  // shape[1] is either numBoxes (rows-first) or numChannels (channels-first)
+async function processOutput(tf, rawOutput, outputShape, iw, ih) {
   const dim1 = outputShape[1]
   const dim2 = outputShape[2]
 
   let numBoxes, channelsFirst
   if (dim1 === 5 && dim2 === 8400) {
-    // [1, 5, 8400] — channels-first
-    numBoxes = 8400
-    channelsFirst = true
+    numBoxes = 8400; channelsFirst = true
   } else if (dim1 === 8400 && dim2 === 5) {
-    // [1, 8400, 5] — rows-first
-    numBoxes = 8400
-    channelsFirst = false
+    numBoxes = 8400; channelsFirst = false
   } else {
-    // Unknown shape — try to infer
     numBoxes = Math.max(dim1, dim2)
     channelsFirst = dim1 < dim2
-    console.warn('[TreeSense] Unexpected output shape:', outputShape, '— attempting best-guess layout')
+    console.warn('[TreeSense] Unexpected output shape:', outputShape)
   }
 
-  const get = channelsFirst
-    ? (ch, i) => data[ch * numBoxes + i]   // channels-first
-    : (ch, i) => data[i * 5 + ch]          // rows-first
+  const data = await rawOutput.data()
 
-  let boxes = []
+  const get = channelsFirst
+    ? (ch, i) => data[ch * numBoxes + i]
+    : (ch, i) => data[i * 5 + ch]
+
+  // Collect raw boxes & scores above confidence threshold
+  const rawBoxes = []  // [y1, x1, y2, x2] — format required by tf NMS
+  const scores = []
+
   for (let i = 0; i < numBoxes; i++) {
     const conf = get(4, i)
     if (conf < CONFIDENCE_THRESHOLD) continue
 
-    const cx = get(0, i)  // centre x in model-space (0–640)
-    const cy = get(1, i)  // centre y
-    const w  = get(2, i)  // width
-    const h  = get(3, i)  // height
+    const cx = get(0, i)
+    const cy = get(1, i)
+    const w  = get(2, i)
+    const h  = get(3, i)
 
+    // Convert to pixel coords
     const x1 = ((cx - w / 2) / 640) * iw
     const y1 = ((cy - h / 2) / 640) * ih
     const x2 = ((cx + w / 2) / 640) * iw
     const y2 = ((cy + h / 2) / 640) * ih
 
-    // Sanity-check: skip degenerate boxes
     if (x2 <= x1 || y2 <= y1) continue
 
-    boxes.push([x1, y1, x2, y2, conf])
+    // tf NMS expects [y1, x1, y2, x2] normalized 0–1
+    rawBoxes.push([y1 / ih, x1 / iw, y2 / ih, x2 / iw])
+    scores.push(conf)
   }
 
-  // NMS: greedy, sort by conf desc, suppress overlapping boxes
-  boxes.sort((a, b) => b[4] - a[4])
-  const result = []
-  while (boxes.length > 0) {
-    result.push(boxes[0])
-    boxes = boxes.filter(b => iou(boxes[0], b) < 0.7)
-  }
-  return result
-}
+  if (rawBoxes.length === 0) return []
 
-function iou(a, b) {
-  const ix1 = Math.max(a[0], b[0]), iy1 = Math.max(a[1], b[1])
-  const ix2 = Math.min(a[2], b[2]), iy2 = Math.min(a[3], b[3])
-  const inter = Math.max(0, ix2 - ix1) * Math.max(0, iy2 - iy1)
-  const aA = (a[2]-a[0])*(a[3]-a[1]), bA = (b[2]-b[0])*(b[3]-b[1])
-  return inter / (aA + bA - inter)
+  // OPTIMIZATION 3: GPU-accelerated NMS
+  const boxTensor   = tf.tensor2d(rawBoxes)
+  const scoreTensor = tf.tensor1d(scores)
+
+  const selectedIndices = await tf.image.nonMaxSuppressionAsync(
+    boxTensor,
+    scoreTensor,
+    NMS_MAX_BOXES,
+    NMS_IOU_THRESHOLD,
+    CONFIDENCE_THRESHOLD
+  )
+
+  const indices = await selectedIndices.data()
+  selectedIndices.dispose()
+  boxTensor.dispose()
+  scoreTensor.dispose()
+
+  // Build final result in [x1, y1, x2, y2, conf] format
+  return Array.from(indices).map(i => {
+    const [ny1, nx1, ny2, nx2] = rawBoxes[i]
+    return [nx1 * iw, ny1 * ih, nx2 * iw, ny2 * ih, scores[i]]
+  })
 }
