@@ -25,7 +25,7 @@ export default function LandingPage({ onStart }) {
         <div className={styles.heroContent}>
           <div className={styles.heroBadge}>
             <LeafIcon size={14} />
-            SIH 2023 · Environmental Monitoring
+            Aerial · Environmental Monitoring
           </div>
           <h1 className={styles.heroTitle}>
             Count every tree.<br />
@@ -123,10 +123,7 @@ export default function LandingPage({ onStart }) {
             <TreeIcon size={20} className={styles.logoIcon} />
             <span>TreeSense Imaging</span>
           </div>
-          <p className={styles.footerCopy}>© 2023 TreeSense Imaging · Built for SIH 2023</p>
-          <div className={styles.footerLinks}>
-            <a href="https://github.com" target="_blank" rel="noreferrer" className={styles.footerLink}>GitHub</a>
-          </div>
+          <p className={styles.footerCopy}>© 2025 TreeSense Imaging</p>
         </div>
       </footer>
     </div>

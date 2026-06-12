@@ -383,8 +383,10 @@
 
 .featureCards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-5);
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-6);
+  max-width: 900px;
+  margin: 0 auto;
 }
 
 @media (max-width: 768px) {

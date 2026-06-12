@@ -6,18 +6,18 @@ import {
 } from '../components/Icons'
 import TreeCount from '../panels/TreeCount'
 import GreenCover from '../panels/GreenCover'
-import HistoricalData from '../panels/HistoricalData'
+import WeatherData from '../panels/WeatherData'
 
 const NAV_ITEMS = [
   { id: 'tree-count',    label: 'Tree Count',      Icon: TreeIcon },
   { id: 'green-cover',   label: 'Green Cover',     Icon: LeafIcon },
-  { id: 'historical',    label: 'Historical Data', Icon: ChartIcon },
+  { id: 'weather',       label: 'Weather Data',    Icon: ChartIcon },
 ]
 
 const PANELS = {
   'tree-count':   <TreeCount />,
   'green-cover':  <GreenCover />,
-  'historical':   <HistoricalData />,
+  'weather':      <WeatherData />,
 }
 
 export default function Dashboard({ onHome }) {
